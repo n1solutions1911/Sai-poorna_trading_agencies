@@ -1,0 +1,256 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId}
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required)
+    //   - displayName: string (required)
+    //   - role: enum ['owner', 'member', 'trainer'] (required)
+    //   - gymId: string (optional)
+    //   - phone: string (optional)
+    //   - createdAt: string (required)
+    //
+    // Collection: gyms
+    // Document ID: {gymId}
+    // Fields:
+    //   - id: string (required)
+    //   - name: string (required)
+    //   - ownerId: string (required)
+    //   - inviteCode: string (required)
+    //   - subscriptionPlan: enum ['free', 'pro', 'elite'] (required)
+    //
+    // [Other collections follow similar patterns based on firebase-blueprint.json]
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        request.auth.token.email == "dasguptasubham030@gmail.com" ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+      );
+    }
+
+    function getUserData() {
+      let path = /databases/$(database)/documents/users/$(request.auth.uid);
+      return exists(path) ? get(path).data : null;
+    }
+
+    function isGymOwner(gymId) {
+      return isAuthenticated() && (
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'owner' && 
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gymId == gymId) ||
+        (exists(/databases/$(database)/documents/gyms/$(gymId)) && 
+         get(/databases/$(database)/documents/gyms/$(gymId)).data.ownerId == request.auth.uid)
+      );
+    }
+
+    function isGymMember(gymId) {
+      return isAuthenticated() && 
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gymId == gymId;
+    }
+
+    function isGymTrainer(gymId) {
+      return isAuthenticated() && 
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'trainer' && 
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.gymId == gymId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUrl(url) {
+      return url is string && (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasRequiredFields(['uid', 'email', 'displayName', 'role', 'createdAt']) &&
+             data.uid == request.auth.uid &&
+             data.role in ['owner', 'member', 'trainer'] &&
+             isValidEmail(data.email) &&
+             data.displayName is string && data.displayName.size() > 0 && data.displayName.size() < 100 &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() < 20)) &&
+             (!('gymId' in data) || (data.gymId is string && data.gymId.size() < 50)) &&
+             (!('fcmTokens' in data) || (data.fcmTokens is list)) &&
+             (!('lastTokenUpdate' in data) || (data.lastTokenUpdate is timestamp));
+    }
+
+    function isValidGym(data) {
+      return hasRequiredFields(['id', 'name', 'ownerId', 'inviteCode', 'subscriptionPlan', 'createdAt']) &&
+             data.ownerId == request.auth.uid &&
+             data.subscriptionPlan in ['free', 'pro', 'elite'] &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.inviteCode is string && data.inviteCode.size() == 6;
+    }
+
+    function isValidMember(data) {
+      return hasRequiredFields(['uid', 'displayName', 'gymId', 'status', 'joinDate', 'createdAt']) &&
+             data.status in ['active', 'inactive', 'expired'] &&
+             data.displayName is string && data.displayName.size() < 100 &&
+             (!('email' in data) || isValidEmail(data.email)) &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() < 20));
+    }
+
+    function isValidMessage(data) {
+      return hasRequiredFields(['senderId', 'messageText', 'messageType', 'timestamp']) &&
+             data.senderId == request.auth.uid &&
+             data.messageText is string && data.messageText.size() <= 2000 &&
+             data.messageType in ['normal', 'announcement'];
+    }
+
+    function isValidWorkout(data) {
+      return hasRequiredFields(['gymId', 'memberId', 'title', 'date', 'createdAt']) &&
+             data.memberId == request.auth.uid &&
+             data.title is string && data.title.size() > 0 && data.title.size() < 200;
+    }
+
+    function isValidAttendance(data) {
+      return hasRequiredFields(['gymId', 'memberId', 'timestamp', 'date']) &&
+             data.memberId == request.auth.uid;
+    }
+
+    function isValidProgress(data) {
+      return hasRequiredFields(['memberId', 'gymId', 'weight', 'timestamp']) &&
+             data.memberId == request.auth.uid &&
+             data.weight is number && data.weight > 0;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin() || (isAuthenticated() && getUserData().gymId == resource.data.gymId && getUserData().role == 'owner');
+      allow create: if isOwner(userId) && isValidUser(request.resource.data) && request.resource.data.role != 'admin';
+      allow update: if isOwner(userId) && isValidUser(request.resource.data) && 
+                    (request.resource.data.role == resource.data.role || isAdmin());
+    }
+
+    match /gyms/{gymId} {
+      // Allow anyone to search for gyms by invite code or ID during signup
+      allow get, list: if true;
+      allow create: if isAuthenticated() && isValidGym(request.resource.data);
+      allow update: if isGymOwner(gymId) && isValidGym(request.resource.data);
+      allow delete: if isAdmin();
+
+      match /members/{memberId} {
+        allow read: if isOwner(memberId) || isGymOwner(gymId) || isGymTrainer(gymId) || isAdmin();
+        allow create: if isOwner(memberId) && isValidMember(request.resource.data);
+        allow update: if (isOwner(memberId) && isValidMember(request.resource.data)) || isGymOwner(gymId) || isGymTrainer(gymId) || isAdmin();
+        allow delete: if isGymOwner(gymId) || isAdmin();
+      }
+
+      match /workouts/{workoutId} {
+        allow read: if isGymMember(gymId) || isGymOwner(gymId) || isGymTrainer(gymId) || isAdmin();
+        allow create: if isAuthenticated() && isValidWorkout(request.resource.data);
+        allow update: if (isAuthenticated() && resource.data.memberId == request.auth.uid && isValidWorkout(request.resource.data)) || isGymOwner(gymId) || isGymTrainer(gymId) || isAdmin();
+        allow delete: if (isAuthenticated() && resource.data.memberId == request.auth.uid) || isGymOwner(gymId) || isAdmin();
+      }
+
+      match /dietPlans/{planId} {
+        allow read: if isGymMember(gymId) || isGymOwner(gymId) || isGymTrainer(gymId) || isAdmin();
+        allow write: if isGymOwner(gymId) || isGymTrainer(gymId) || isAdmin();
+      }
+
+      match /workoutPlans/{planId} {
+        allow read: if isGymMember(gymId) || isGymOwner(gymId) || isGymTrainer(gymId) || isAdmin();
+        allow write: if isGymOwner(gymId) || isGymTrainer(gymId) || isAdmin();
+      }
+
+      match /payments/{paymentId} {
+        allow read: if isGymOwner(gymId) || isAdmin() || (isAuthenticated() && resource.data.memberId == request.auth.uid);
+        allow write: if isGymOwner(gymId) || isAdmin();
+      }
+
+      match /broadcasts/{broadcastId} {
+        allow read: if isGymMember(gymId) || isGymOwner(gymId) || isGymTrainer(gymId) || isAdmin();
+        allow write: if isGymOwner(gymId) || isAdmin();
+      }
+
+      match /progress/{progressId} {
+        allow read: if isGymMember(gymId) || isGymOwner(gymId) || isGymTrainer(gymId) || isAdmin();
+        allow create: if isAuthenticated() && isValidProgress(request.resource.data);
+        allow update: if isAuthenticated() && resource.data.memberId == request.auth.uid && isValidProgress(request.resource.data);
+        allow delete: if isAuthenticated() && resource.data.memberId == request.auth.uid;
+      }
+
+      match /attendance/{attendanceId} {
+        allow read: if isGymMember(gymId) || isGymOwner(gymId) || isGymTrainer(gymId) || isAdmin();
+        allow create: if isAuthenticated() && isValidAttendance(request.resource.data);
+        allow update, delete: if isGymOwner(gymId) || isAdmin();
+      }
+
+      match /messages/{messageId} {
+        allow read: if isGymMember(gymId) || isGymOwner(gymId) || isGymTrainer(gymId) || isAdmin();
+        allow create: if (isGymMember(gymId) || isGymOwner(gymId) || isGymTrainer(gymId)) && isValidMessage(request.resource.data);
+        allow update, delete: if (resource.data.senderId == request.auth.uid) || isGymOwner(gymId) || isAdmin();
+      }
+
+      match /notifications/{notificationId} {
+        allow read: if isAuthenticated() && (
+          isAdmin() || 
+          isGymOwner(gymId) || 
+          (isGymMember(gymId) && resource.data.recipientId in [request.auth.uid, 'all'])
+        );
+        allow create: if isGymOwner(gymId) || isAdmin();
+        allow update: if isGymOwner(gymId) || isAdmin() || 
+                        (isGymMember(gymId) && 
+                         (resource.data.recipientId == request.auth.uid || resource.data.recipientId == 'all') &&
+                         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy']));
+        allow delete: if isGymOwner(gymId) || isAdmin();
+      }
+
+      match /trainers/{trainerId} {
+        allow read: if isGymMember(gymId) || isGymOwner(gymId) || isGymTrainer(gymId) || isAdmin();
+        allow write: if isGymOwner(gymId) || isAdmin();
+      }
+
+      match /challenges/{challengeId} {
+        allow read: if isGymMember(gymId) || isGymOwner(gymId) || isGymTrainer(gymId) || isAdmin();
+        allow create: if isGymOwner(gymId) || isAdmin();
+        allow update: if isGymOwner(gymId) || isAdmin() || 
+                        (isGymMember(gymId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participants']));
+        allow delete: if isGymOwner(gymId) || isAdmin();
+      }
+    }
+    
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

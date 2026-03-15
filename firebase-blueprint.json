@@ -1,0 +1,265 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Core user profile data for owners, members, and trainers.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string", "format": "uri" },
+        "role": { "type": "string", "enum": ["owner", "member", "trainer"] },
+        "gymId": { "type": "string", "description": "ID of the gym this user belongs to" },
+        "phone": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt"]
+    },
+    "Gym": {
+      "title": "Gym",
+      "description": "Details about a gym facility.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "ownerId": { "type": "string", "description": "UID of the gym owner" },
+        "address": { "type": "string" },
+        "logoUrl": { "type": "string", "format": "uri" },
+        "inviteCode": { "type": "string" },
+        "subscriptionPlan": { "type": "string", "enum": ["free", "pro", "elite"] },
+        "trial_start_date": { "type": "string", "format": "date-time" },
+        "trial_expiry_date": { "type": "string", "format": "date-time" },
+        "trial_status": { "type": "string", "enum": ["active", "expired"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "ownerId", "inviteCode", "subscriptionPlan", "createdAt"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Gym member specific data.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "gymId": { "type": "string" },
+        "planId": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "inactive", "expired"] },
+        "membershipExpiresAt": { "type": "string", "format": "date-time" },
+        "qrCode": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "joinDate": { "type": "string", "format": "date-time" },
+        "fitnessGoal": { "type": "string" },
+        "height": { "type": "number" },
+        "weight": { "type": "number" },
+        "trainerId": { "type": "string" },
+        "badges": { "type": "array", "items": { "type": "string" } },
+        "streak": { "type": "number" },
+        "lastWorkoutDate": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "gymId", "status", "joinDate", "createdAt"]
+    },
+    "Workout": {
+      "title": "Workout",
+      "description": "A workout log or assigned workout.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "gymId": { "type": "string" },
+        "memberId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "exercises": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "sets": { "type": "number" },
+              "reps": { "type": "string" },
+              "weight": { "type": "string" }
+            }
+          }
+        },
+        "date": { "type": "string", "format": "date" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gymId", "memberId", "title", "date", "createdAt"]
+    },
+    "DietPlan": {
+      "title": "Diet Plan",
+      "description": "A diet plan for a member.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "gymId": { "type": "string" },
+        "memberId": { "type": "string" },
+        "title": { "type": "string" },
+        "meals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "time": { "type": "string" },
+              "food": { "type": "string" },
+              "calories": { "type": "number" }
+            }
+          }
+        },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gymId", "memberId", "title", "createdAt"]
+    },
+    "Progress": {
+      "title": "Progress",
+      "description": "Body measurement tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "memberId": { "type": "string" },
+        "gymId": { "type": "string" },
+        "weight": { "type": "number" },
+        "body_fat": { "type": "number" },
+        "height": { "type": "number" },
+        "bmi": { "type": "number" },
+        "muscle_mass": { "type": "number" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["memberId", "gymId", "weight", "timestamp"]
+    },
+    "Attendance": {
+      "title": "Attendance",
+      "description": "Check-in logs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "gymId": { "type": "string" },
+        "memberId": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "date": { "type": "string", "format": "date" },
+        "checkinTime": { "type": "string" }
+      },
+      "required": ["gymId", "memberId", "timestamp", "date"]
+    },
+    "CommunityMessage": {
+      "title": "Community Message",
+      "description": "Chat messages in the gym community.",
+      "type": "object",
+      "properties": {
+        "message_id": { "type": "string" },
+        "gym_id": { "type": "string" },
+        "sender_id": { "type": "string" },
+        "sender_name": { "type": "string" },
+        "message_text": { "type": "string" },
+        "message_type": { "type": "string", "enum": ["normal", "announcement"] },
+        "imageUrl": { "type": "string", "format": "uri" },
+        "reactions": { "type": "object" },
+        "isPinned": { "type": "boolean" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gym_id", "sender_id", "sender_name", "message_text", "timestamp", "message_type"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "User notifications.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "gymId": { "type": "string" },
+        "recipientId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "type": { "type": "string", "enum": ["reminder", "announcement", "system", "payment"] },
+        "readBy": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gymId", "title", "message", "type", "createdAt"]
+    },
+    "Trainer": {
+      "title": "Trainer",
+      "description": "Trainer specific data.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "gymId": { "type": "string" },
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "phone": { "type": "string" },
+        "specialization": { "type": "array", "items": { "type": "string" } },
+        "experience": { "type": "number" },
+        "assigned_members": { "type": "array", "items": { "type": "string" } },
+        "photoURL": { "type": "string", "format": "uri" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gymId", "uid", "displayName", "email", "createdAt"]
+    },
+    "Challenge": {
+      "title": "Challenge",
+      "description": "Gym challenges.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "gymId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "type": { "type": "string", "enum": ["streak", "weight_loss", "workouts_count"] },
+        "target": { "type": "number" },
+        "startDate": { "type": "string", "format": "date" },
+        "endDate": { "type": "string", "format": "date" },
+        "participants": { "type": "array", "items": { "type": "string" } },
+        "badgeId": { "type": "string" }
+      },
+      "required": ["gymId", "title", "type", "target", "startDate", "endDate"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profile documents."
+    },
+    "/gyms/{gymId}": {
+      "schema": "Gym",
+      "description": "Gym details."
+    },
+    "/gyms/{gymId}/members/{memberId}": {
+      "schema": "Member",
+      "description": "Members of a gym."
+    },
+    "/gyms/{gymId}/workouts/{workoutId}": {
+      "schema": "Workout",
+      "description": "Workouts for members."
+    },
+    "/gyms/{gymId}/diet_plans/{planId}": {
+      "schema": "DietPlan",
+      "description": "Diet plans for members."
+    },
+    "/gyms/{gymId}/progress/{progressId}": {
+      "schema": "Progress",
+      "description": "Progress tracking for members."
+    },
+    "/gyms/{gymId}/attendance/{attendanceId}": {
+      "schema": "Attendance",
+      "description": "Attendance logs."
+    },
+    "/gyms/{gymId}/messages/{messageId}": {
+      "schema": "CommunityMessage",
+      "description": "Community chat messages."
+    },
+    "/gyms/{gymId}/notifications/{notificationId}": {
+      "schema": "Notification",
+      "description": "User notifications."
+    },
+    "/gyms/{gymId}/trainers/{trainerId}": {
+      "schema": "Trainer",
+      "description": "Trainer details."
+    },
+    "/gyms/{gymId}/challenges/{challengeId}": {
+      "schema": "Challenge",
+      "description": "Gym challenges."
+    }
+  }
+}
